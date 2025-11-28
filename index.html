@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solucionador de Sudokus</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --primary-color: #3b82f6;
+            --secondary-color: #1e40af;
+            --text-color: #1f2937;
+            --grid-line: #374151;
+            --cell-bg: #ffffff;
+            --input-color: #3b82f6; /* Azul para los números solucionados */
+            --fixed-color: #000000; /* Negro para los números originales */
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            margin-bottom: 20px;
+            color: var(--secondary-color);
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            background-color: white;
+            border: 2px solid var(--primary-color);
+            color: var(--primary-color);
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .btn:hover, .btn.active {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .action-btn {
+            background-color: var(--secondary-color);
+            border-color: var(--secondary-color);
+            color: white;
+            font-size: 1.1em;
+            padding: 10px 20px;
+            margin-top: 15px;
+        }
+
+        .action-btn:hover {
+            background-color: #1e3a8a;
+        }
+
+        .sudoku-container {
+            background: white;
+            padding: 10px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 1px;
+            background-color: var(--grid-line);
+            border: 2px solid var(--grid-line);
+            width: 100%;
+            max-width: 450px;
+            aspect-ratio: 1;
+        }
+
+        .cell {
+            background-color: var(--cell-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            position: relative;
+        }
+
+        /* Bordes gruesos para los bloques de 3x3 */
+        .cell:nth-child(3n) {
+            border-right: 2px solid var(--grid-line);
+        }
+        .cell:nth-child(9n) {
+            border-right: none;
+        }
+        .grid .cell:nth-child(n+19):nth-child(-n+27),
+        .grid .cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2px solid var(--grid-line);
+        }
+        
+        /* Ajuste manual para bordes inferiores de bloques */
+        .cell:nth-child(n+1):nth-child(-n+9),
+        .cell:nth-child(n+10):nth-child(-n+18),
+        .cell:nth-child(n+28):nth-child(-n+36),
+        .cell:nth-child(n+37):nth-child(-n+45),
+        .cell:nth-child(n+55):nth-child(-n+63),
+        .cell:nth-child(n+64):nth-child(-n+72) {
+             /* Estos son filas normales, el borde grid-gap maneja la mayoría */
+        }
+        
+        /* Líneas horizontales gruesas específicas usando grid layout tricks o bordes directos */
+        .cell:nth-child(19), .cell:nth-child(20), .cell:nth-child(21), .cell:nth-child(22), .cell:nth-child(23), .cell:nth-child(24), .cell:nth-child(25), .cell:nth-child(26), .cell:nth-child(27),
+        .cell:nth-child(46), .cell:nth-child(47), .cell:nth-child(48), .cell:nth-child(49), .cell:nth-child(50), .cell:nth-child(51), .cell:nth-child(52), .cell:nth-child(53), .cell:nth-child(54) {
+            border-bottom: 2px solid var(--grid-line);
+            margin-bottom: -2px; /* Pull up to overlap gap */
+            z-index: 1;
+        }
+
+        .cell.fixed {
+            color: var(--fixed-color);
+        }
+
+        .cell.solved {
+            color: var(--input-color);
+        }
+
+        @media (max-width: 500px) {
+            .grid {
+                max-width: 95vw;
+            }
+            .cell {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Solucionador de Sudokus</h1>
+
+    <div class="controls" id="tab-controls">
+        <!-- Los botones se generan con JS -->
+    </div>
+
+    <div class="sudoku-container">
+        <div class="grid" id="grid">
+            <!-- Las celdas se generan con JS -->
+        </div>
+    </div>
+
+    <button class="btn action-btn" id="solve-btn" onclick="toggleSolution()">Ver Solución</button>
+
+    <script>
+        // Datos transcritos de las imágenes
+        // 0 representa una casilla vacía
+        const sudokus = [
+            // Sudoku 1 (f793...)
+            "010329000002086109009510802020000094570000016040000028004001200700932400200045080",
+            // Sudoku 2 (a5d3...)
+            "720000000080000745001700090200607000410803026000402008090001600375000080000000034",
+            // Sudoku 3 (2b94...)
+            "003050790120408000005000020470000830200000006031000042010000600000501087082070300",
+            // Sudoku 4 (93fc...)
+            "200507000050000297600000030080700900060201050001004070010000003725000010000405009",
+            // Sudoku 5 (8c70...)
+            "400209503089030000010600400000008904008000700106300000003006040000050890601807005",
+            // Sudoku 6 (f748...)
+            "060080097008076320000300060002040700080705010001090600020004000037260400840050030"
+        ];
+
+        let currentSudokuIndex = 0;
+        let isShowingSolution = false;
+        let solvedGrids = [];
+
+        // Inicialización
+        function init() {
+            // Resolver todos al inicio para tener los datos listos
+            sudokus.forEach(s => {
+                const grid = parseString(s);
+                solveSudoku(grid);
+                solvedGrids.push(grid);
+            });
+
+            createTabs();
+            renderGrid();
+        }
+
+        function createTabs() {
+            const container = document.getElementById('tab-controls');
+            sudokus.forEach((_, index) => {
+                const btn = document.createElement('button');
+                btn.className = `btn ${index === 0 ? 'active' : ''}`;
+                btn.innerText = `Sudoku ${index + 1}`;
+                btn.onclick = () => switchTab(index, btn);
+                container.appendChild(btn);
+            });
+        }
+
+        function switchTab(index, btn) {
+            currentSudokuIndex = index;
+            isShowingSolution = false;
+            
+            // Actualizar botones
+            document.querySelectorAll('.controls .btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            // Actualizar texto botón acción
+            document.getElementById('solve-btn').innerText = "Ver Solución";
+            
+            renderGrid();
+        }
+
+        function toggleSolution() {
+            isShowingSolution = !isShowingSolution;
+            const btn = document.getElementById('solve-btn');
+            btn.innerText = isShowingSolution ? "Ocultar Solución" : "Ver Solución";
+            renderGrid();
+        }
+
+        function renderGrid() {
+            const gridContainer = document.getElementById('grid');
+            gridContainer.innerHTML = '';
+
+            const originalString = sudokus[currentSudokuIndex];
+            const solvedGrid = solvedGrids[currentSudokuIndex];
+
+            for (let i = 0; i < 81; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                
+                const row = Math.floor(i / 9);
+                const col = i % 9;
+                const originalVal = parseInt(originalString[i]);
+                const solvedVal = solvedGrid[row][col];
+
+                if (originalVal !== 0) {
+                    cell.innerText = originalVal;
+                    cell.classList.add('fixed');
+                } else if (isShowingSolution) {
+                    cell.innerText = solvedVal;
+                    cell.classList.add('solved');
+                } else {
+                    cell.innerText = '';
+                }
+
+                gridContainer.appendChild(cell);
+            }
+        }
+
+        // Lógica del Solucionador (Backtracking)
+        function parseString(str) {
+            const grid = [];
+            for (let i = 0; i < 9; i++) {
+                const row = [];
+                for (let j = 0; j < 9; j++) {
+                    row.push(parseInt(str[i * 9 + j]));
+                }
+                grid.push(row);
+            }
+            return grid;
+        }
+
+        function solveSudoku(board) {
+            for (let row = 0; row < 9; row++) {
+                for (let col = 0; col < 9; col++) {
+                    if (board[row][col] === 0) {
+                        for (let num = 1; num <= 9; num++) {
+                            if (isValid(board, row, col, num)) {
+                                board[row][col] = num;
+                                if (solveSudoku(board)) {
+                                    return true;
+                                }
+                                board[row][col] = 0;
+                            }
+                        }
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        function isValid(board, row, col, num) {
+            // Check Row
+            for (let x = 0; x < 9; x++) {
+                if (board[row][x] === num) return false;
+            }
+            // Check Col
+            for (let x = 0; x < 9; x++) {
+                if (board[x][col] === num) return false;
+            }
+            // Check 3x3 Box
+            const startRow = row - row % 3;
+            const startCol = col - col % 3;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    if (board[i + startRow][j + startCol] === num) return false;
+                }
+            }
+            return true;
+        }
+
+        // Run
+        init();
+
+    </script>
+</body>
+</html>
